@@ -72,9 +72,9 @@ function canvasApp() {
     var imageLoader = document.getElementById('imageLoader');
     imageLoader.addEventListener('change', handleImage, false);
     imageLoader.addEventListener('change', function (e) {
-        var label = document.querySelector('.file-upload__text strong');
-        if (label && e.target.files && e.target.files[0]) {
-            label.textContent = e.target.files[0].name;
+        var hint = document.getElementById('file-name-hint');
+        if (hint && e.target.files && e.target.files[0]) {
+            hint.textContent = e.target.files[0].name;
         }
     });
 
@@ -914,6 +914,31 @@ function canvasApp() {
         }
         button.href = theCanvas.toDataURL('image/jpeg', 0.9);
     });
+
+    function pad2(n) {
+        return n < 10 ? '0' + n : '' + n;
+    }
+
+    function updateStudioClocks() {
+        var now = new Date();
+        var h = pad2(now.getHours());
+        var m = pad2(now.getMinutes());
+        var s = pad2(now.getSeconds());
+        var f = pad2(Math.floor(now.getMilliseconds() / 40));
+
+        var studioClock = document.getElementById('studio-clock');
+        if (studioClock) {
+            studioClock.textContent = h + ':' + m + ':' + s;
+        }
+
+        var monitorTimecode = document.getElementById('monitor-timecode');
+        if (monitorTimecode) {
+            monitorTimecode.textContent = h + ':' + m + ':' + s + ':' + f;
+        }
+    }
+
+    updateStudioClocks();
+    setInterval(updateStudioClocks, 1000);
 
 
     $('#btn-imgur').click(function () {
