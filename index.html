@@ -14,7 +14,8 @@
     <link href="css/style.css" rel="stylesheet" media="screen">
     <link rel="shortcut icon" type="image/png" href="img/GVRP.png">
     <script src="js/jquery.min.js"></script>
-    <script src="js/script.js?v=7.2" defer></script>
+    <script src="js/gif.js"></script>
+    <script src="js/script.js?v=8.3" defer></script>
 </head>
 <body>
 <div class="status-bar">
@@ -87,20 +88,70 @@
                     <span class="panel-section__step">2</span>
                     <div class="panel-section__copy">
                         <h3 class="panel-section__title">Background Plate</h3>
-                        <p class="panel-section__desc">The image displayed behind the broadcast overlay.</p>
+                        <p class="panel-section__desc">Upload one or two images behind the overlay. Two plates crossfade automatically.</p>
                     </div>
                 </div>
 
+                <div class="bg-plate-stack">
                 <label class="file-upload" for="imageLoader">
                     <span class="file-upload__icon" aria-hidden="true">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="20" height="20"><path fill="currentColor" d="M288 109.3V352c0 17.7-14.3 32-32 32s-32-14.3-32-32V109.3l-73.4 73.4c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l128-128c12.5-12.5 32.8-12.5 45.3 0l128 128c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L288 109.3zM64 352H192c0 35.3 28.7 64 64 64s64-28.7 64-64H448c35.3 0 64 28.7 64 64v32c0 35.3-28.7 64-64 64H64c-35.3 0-64-28.7-64-64V416c0-35.3 28.7-64 64-64z"/></svg>
                     </span>
                     <span class="file-upload__text">
-                        <strong>Upload background image</strong>
+                        <strong>Background plate 1</strong>
                         <span id="file-name-hint">JPG, PNG, or WebP · click to browse</span>
                     </span>
                 </label>
                 <input type="file" id="imageLoader" name="imageLoader" accept="image/*" class="file-upload__input">
+
+                <div class="bg-position" id="bg-position-controls" hidden>
+                    <p class="bg-position__hint">Reposition plate 1 within the frame.</p>
+                    <label class="control-row control-row--range">
+                        <span class="control-row__head">
+                            <span class="control-row__name">Pan Left / Right</span>
+                            <span class="control-value" id="bg-pan-x-value">50</span>
+                        </span>
+                        <input type="range" id="bg-pan-x" min="0" max="100" step="1" value="50">
+                    </label>
+                    <label class="control-row control-row--range">
+                        <span class="control-row__head">
+                            <span class="control-row__name">Pan Up / Down</span>
+                            <span class="control-value" id="bg-pan-y-value">50</span>
+                        </span>
+                        <input type="range" id="bg-pan-y" min="0" max="100" step="1" value="50">
+                    </label>
+                </div>
+
+                <label class="file-upload file-upload--secondary" for="imageLoader2">
+                    <span class="file-upload__icon" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="20" height="20"><path fill="currentColor" d="M288 109.3V352c0 17.7-14.3 32-32 32s-32-14.3-32-32V109.3l-73.4 73.4c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l128-128c12.5-12.5 32.8-12.5 45.3 0l128 128c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L288 109.3zM64 352H192c0 35.3 28.7 64 64 64s64-28.7 64-64H448c35.3 0 64 28.7 64 64v32c0 35.3-28.7 64-64 64H64c-35.3 0-64-28.7-64-64V416c0-35.3 28.7-64 64-64z"/></svg>
+                    </span>
+                    <span class="file-upload__text">
+                        <strong>Background plate 2</strong>
+                        <span id="file-name-hint-2">Optional · crossfades with plate 1</span>
+                    </span>
+                </label>
+                <input type="file" id="imageLoader2" name="imageLoader2" accept="image/*" class="file-upload__input">
+
+                <div class="bg-position" id="bg2-position-controls" hidden>
+                    <p class="bg-position__hint">Reposition plate 2 within the frame.</p>
+                    <label class="control-row control-row--range">
+                        <span class="control-row__head">
+                            <span class="control-row__name">Pan Left / Right</span>
+                            <span class="control-value" id="bg2-pan-x-value">50</span>
+                        </span>
+                        <input type="range" id="bg2-pan-x" min="0" max="100" step="1" value="50">
+                    </label>
+                    <label class="control-row control-row--range">
+                        <span class="control-row__head">
+                            <span class="control-row__name">Pan Up / Down</span>
+                            <span class="control-value" id="bg2-pan-y-value">50</span>
+                        </span>
+                        <input type="range" id="bg2-pan-y" min="0" max="100" step="1" value="50">
+                    </label>
+                    <button type="button" class="bg-plate-remove" id="bg2-remove">Remove plate 2</button>
+                </div>
+                </div>
             </div>
 
             <div class="panel-section panel-section--compact">
@@ -326,11 +377,11 @@
                     <div class="monitor__meta">
                         <span class="monitor__meta-item monitor__meta-item--live">● LIVE PREVIEW</span>
                         <span class="monitor__meta-item">16:9</span>
-                        <span class="monitor__meta-item">JPEG EXPORT</span>
+                        <span class="monitor__meta-item">GIF EXPORT</span>
                     </div>
-                    <a href="#" class="button button--export" id="btn-download" download="breaking-news.jpg">
+                    <a href="#" class="button button--export" id="btn-download" download="breaking-news.gif">
                         <svg class="button__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path fill="currentColor" d="M272 16c0-8.8-7.2-16-16-16s-16 7.2-16 16l0 313.4L139.3 228.7c-6.2-6.2-16.4-6.2-22.6 0s-6.2 16.4 0 22.6l128 128c6.2 6.2 16.4 6.2 22.6 0l128-128c6.2-6.2 6.2-16.4 0-22.6s-16.4-6.2-22.6 0L272 329.4 272 16zM140.1 320L64 320c-35.3 0-64 28.7-64 64l0 64c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-64c0-35.3-28.7-64-64-64l-76.1 0-32 32L448 352c17.7 0 32 14.3 32 32l0 64c0 17.7-14.3 32-32 32L64 480c-17.7 0-32-14.3-32-32l0-64c0-17.7 14.3-32 32-32l108.1 0-32-32zM432 416a24 24 0 1 0 -48 0 24 24 0 1 0 48 0z"/></svg>
-                        Export Frame
+                        Export GIF
                     </a>
                 </div>
             </div>

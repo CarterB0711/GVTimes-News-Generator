@@ -448,6 +448,57 @@ a:hover {
     color: #52525b;
 }
 
+.bg-plate-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.file-upload--secondary {
+    margin-top: 0;
+}
+
+.bg-plate-remove {
+    align-self: flex-start;
+    margin-top: var(--space-1);
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--bg-inset);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+}
+
+.bg-plate-remove:hover {
+    border-color: var(--gvrp-red);
+    color: var(--text);
+}
+
+/* ---- Background pan controls ---- */
+
+.bg-position {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--line);
+}
+
+.bg-position__hint {
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.45;
+}
+
+.bg-position .control-row__name {
+    font-size: 12px;
+}
+
 /* ---- File upload ---- */
 
 .file-upload {
@@ -960,6 +1011,13 @@ a:hover {
 .button--export:hover {
     background: linear-gradient(180deg, #ff6b60 0%, var(--brand-bright) 100%);
     transform: translateY(-1px);
+}
+
+.button--export.button--busy {
+    opacity: 0.72;
+    pointer-events: none;
+    cursor: wait;
+    transform: none;
 }
 
 .button__icon {

@@ -13,8 +13,8 @@ function drawImageProp(context, img, x, y, w, h, offsetX, offsetY) {
     }
 
     /// default offset is center
-    offsetX = offsetX ? offsetX : 0.5;
-    offsetY = offsetY ? offsetY : 0.5;
+    if (offsetX === undefined || offsetX === null) offsetX = 0.5;
+    if (offsetY === undefined || offsetY === null) offsetY = 0.5;
 
     /// keep bounds [0.0, 1.0]
     if (offsetX < 0) offsetX = 0;
@@ -57,8 +57,18 @@ function canvasApp() {
     var message = "Something went viral online";
     var tickermessage = "\"Is this really news?\" asks commenter  |  5 million retweets in 1 hour already";
     var img = new Image();
+    var img2 = new Image();
+    var imgReady = false;
+    var img2Ready = false;
     var imageRatio = "wide";
     var merchDraw = false;
+    var tickerScrollX = 0;
+    var previewAnimId = null;
+    var lastPreviewFrame = 0;
+    var bgCrossfade = 0;
+    var bgCycleStart = 0;
+    var exportClockTime = null;
+    var isExportingGif = false;
 
     var theCanvas = document.getElementById("canvasOne");
     var context = theCanvas.getContext("2d");
@@ -77,6 +87,22 @@ function canvasApp() {
             hint.textContent = e.target.files[0].name;
         }
     });
+
+    var imageLoader2 = document.getElementById('imageLoader2');
+    if (imageLoader2) {
+        imageLoader2.addEventListener('change', handleImage2, false);
+        imageLoader2.addEventListener('change', function (e) {
+            var hint = document.getElementById('file-name-hint-2');
+            if (hint && e.target.files && e.target.files[0]) {
+                hint.textContent = e.target.files[0].name;
+            }
+        });
+    }
+
+    var bg2Remove = document.getElementById('bg2-remove');
+    if (bg2Remove) {
+        bg2Remove.addEventListener('click', clearBackground2, false);
+    }
 
     if (document.querySelector('input[name="imageRatio"]')) {
         document.querySelectorAll('input[name="imageRatio"]').forEach((elem) => {
@@ -266,10 +292,16 @@ function canvasApp() {
     imageObj.src = 'overlay.png';
 
     var logoImg = new Image();
-    logoImg.onload = function () {
+    var gvtimesLogoImg = new Image();
+
+    function onLogoAssetLoad() {
         scheduleDraw();
-    };
+    }
+
+    logoImg.onload = onLogoAssetLoad;
     logoImg.src = 'img/GVRP.png';
+    gvtimesLogoImg.onload = onLogoAssetLoad;
+    gvtimesLogoImg.src = 'img/GVTimes.png';
 
     // Element customization settings
     var elementSettings = {
@@ -322,6 +354,14 @@ function canvasApp() {
             offsetX: 0,
             offsetY: 0
         },
+        background: {
+            offsetX: 0.5,
+            offsetY: 0.5
+        },
+        background2: {
+            offsetX: 0.5,
+            offsetY: 0.5
+        },
         livePosition: {
             offsetX: 0,
             offsetY: 0
@@ -329,6 +369,116 @@ function canvasApp() {
     };
     const FONT_DISPLAY = '"Oswald", sans-serif';
     const FONT_UI = '"Inter", sans-serif';
+    const NEWS_GROUP_SIZE = 0.72;
+    const LOWER_THIRD_ROW_GAP = 0;
+    const TICKER_CRAWL_SPEED = 55;
+    const BG_HOLD_MS = 4500;
+    const BG_FADE_MS = 2500;
+
+    function isBackgroundLoaded(image, readyFlag) {
+        return readyFlag && image.src && image.complete && image.naturalWidth > 0;
+    }
+
+    function hasDualBackground() {
+        return isBackgroundLoaded(img, imgReady) && isBackgroundLoaded(img2, img2Ready);
+    }
+
+    function resetBackgroundPanControls(prefix, settings) {
+        var panX = document.getElementById(prefix + '-pan-x');
+        var panY = document.getElementById(prefix + '-pan-y');
+        settings.offsetX = 0.5;
+        settings.offsetY = 0.5;
+        if (panX) {
+            panX.value = 50;
+            updateRangeDisplay(prefix + '-pan-x');
+        }
+        if (panY) {
+            panY.value = 50;
+            updateRangeDisplay(prefix + '-pan-y');
+        }
+    }
+
+    function getBgCrossfadeAt(elapsed) {
+        const hold = BG_HOLD_MS;
+        const fade = BG_FADE_MS;
+        const cycle = (hold * 2) + (fade * 2);
+        const t = elapsed % cycle;
+
+        if (t < hold) {
+            return 0;
+        }
+        if (t < hold + fade) {
+            return (t - hold) / fade;
+        }
+        if (t < hold + fade + hold) {
+            return 1;
+        }
+        return 1 - ((t - hold - fade - hold) / fade);
+    }
+
+    function getBgCrossfade(now) {
+        return getBgCrossfadeAt(now - bgCycleStart);
+    }
+
+    function applyExportAnimationState(elapsedMs) {
+        if (elementSettings.ticker.visible) {
+            tickerScrollX = (TICKER_CRAWL_SPEED * elapsedMs) / 1000;
+        }
+        if (hasDualBackground()) {
+            bgCrossfade = getBgCrossfadeAt(elapsedMs);
+        } else {
+            bgCrossfade = 0;
+        }
+    }
+
+    function isAnimatedExport() {
+        return elementSettings.ticker.visible || hasDualBackground();
+    }
+
+    function getExportClockTime() {
+        var now = new Date();
+        var h = now.getHours();
+        var m = now.getMinutes();
+        if (h < 10) h = '0' + h;
+        if (m < 10) m = '0' + m;
+        return h + ':' + m;
+    }
+
+    function drawBackgroundPlates(cw, ch) {
+        const plate1 = isBackgroundLoaded(img, imgReady);
+        const plate2 = isBackgroundLoaded(img2, img2Ready);
+
+        if (!plate1 && !plate2) {
+            return;
+        }
+
+        if (!hasDualBackground()) {
+            const activeImg = plate1 ? img : img2;
+            const settings = plate1 ? elementSettings.background : elementSettings.background2;
+            drawImageProp(
+                context, activeImg, 0, 0, cw, ch,
+                settings.offsetX,
+                settings.offsetY
+            );
+            return;
+        }
+
+        context.save();
+        context.globalAlpha = 1 - bgCrossfade;
+        drawImageProp(
+            context, img, 0, 0, cw, ch,
+            elementSettings.background.offsetX,
+            elementSettings.background.offsetY
+        );
+        context.globalAlpha = bgCrossfade;
+        drawImageProp(
+            context, img2, 0, 0, cw, ch,
+            elementSettings.background2.offsetX,
+            elementSettings.background2.offsetY
+        );
+        context.globalAlpha = 1;
+        context.restore();
+    }
 
     function fillRoundRect(x, y, w, h, r) {
         r = Math.min(r, w / 2, h / 2);
@@ -421,13 +571,7 @@ function canvasApp() {
         context.fillStyle = elementSettings.breaking.textColor;
         context.textAlign = 'center';
         context.textBaseline = 'middle';
-        if (context.letterSpacing !== undefined) {
-            context.letterSpacing = (fontSize * 0.08) + 'px';
-        }
         context.fillText('BREAKING NEWS', x + (w / 2), y + (h / 2));
-        if (context.letterSpacing !== undefined) {
-            context.letterSpacing = '0px';
-        }
         context.textAlign = 'left';
         context.textBaseline = 'alphabetic';
     }
@@ -447,23 +591,27 @@ function canvasApp() {
 
         // Red accent stripe
         context.fillStyle = '#dc2626';
-        context.fillRect(x, y, 5, h);
+        context.fillRect(x, y, 6, h);
 
-        const padX = 24;
-        const maxWidth = w - padX - 20;
-        const maxFontSize = 46 * elementSettings.headline.textScale;
-        const fontSize = getOptimalFontSize(text.toUpperCase(), maxWidth, h - 24, 18, maxFontSize, 'Oswald');
+        const padX = 36;
+        const padY = 10;
+        const maxWidth = w - (padX * 2);
+        const maxFontSize = 52 * elementSettings.headline.textScale;
+        const fontSize = getOptimalFontSize(text.toUpperCase(), maxWidth, h - (padY * 2), 20, maxFontSize, 'Oswald');
 
         context.font = '700 ' + fontSize + 'px ' + FONT_DISPLAY;
         context.fillStyle = elementSettings.headline.textColor;
         const lines = wrapText(text.toUpperCase(), maxWidth, fontSize, 'Oswald');
-        const lineHeight = fontSize * 1.15;
+        const lineHeight = fontSize * 1.2;
         const totalTextHeight = lines.length * lineHeight;
-        let textY = y + (h - totalTextHeight) / 2 + fontSize * 0.85;
+        let textY = y + (h - totalTextHeight) / 2 + fontSize * 0.85 + 4;
 
+        const textX = x + 6 + padX;
+        context.textAlign = 'left';
         lines.forEach(function (line, index) {
-            context.fillText(line, x + padX, textY + (index * lineHeight));
+            context.fillText(line, textX, textY + (index * lineHeight));
         });
+        context.textAlign = 'left';
     }
 
     function drawClockBox(x, y, w, h, timeText) {
@@ -473,31 +621,32 @@ function canvasApp() {
         }, 'rgba(0,0,0,0.4)', 10, 3);
 
         // LIVE indicator
-        const dotR = Math.max(3, h * 0.06);
-        const dotX = x + w * 0.22;
+        const dotR = Math.max(2, h * 0.045);
+        const dotX = x + w * 0.16;
         const dotY = y + h * 0.28;
         context.fillStyle = '#ef4444';
         context.beginPath();
         context.arc(dotX, dotY, dotR, 0, Math.PI * 2);
         context.fill();
 
-        const liveSize = Math.max(10, h * 0.18);
+        const liveSize = Math.max(7, Math.round(h * 0.12));
         context.font = '600 ' + liveSize + 'px ' + FONT_DISPLAY;
         context.fillStyle = '#fca5a5';
         context.textAlign = 'left';
         context.textBaseline = 'middle';
-        context.fillText('LIVE', dotX + dotR + 5, dotY);
+        context.fillText('LIVE', dotX + dotR + 4, dotY);
 
-        const clockFontSize = parseInt(positions[imageRatio].clockText.font) * elementSettings.clock.textScale;
+        const clockFontSize = Math.max(15, Math.round(h * 0.38));
         context.font = '700 ' + clockFontSize + 'px ' + FONT_UI;
         context.fillStyle = elementSettings.clock.textColor;
         context.textAlign = 'center';
-        context.fillText(timeText, x + (w / 2), y + (h * 0.68));
+        context.textBaseline = 'middle';
+        context.fillText(timeText, x + (w / 2), y + (h * 0.7));
         context.textAlign = 'left';
         context.textBaseline = 'alphabetic';
     }
 
-    function drawTickerBox(x, y, w, h, text) {
+    function drawTickerBox(x, y, w, h, text, scrollOffset) {
         withShadow(function () {
             if (elementSettings.ticker.useGradient) {
                 const grad = context.createLinearGradient(x, y, x, y + h);
@@ -512,24 +661,43 @@ function canvasApp() {
 
         // Separator from clock
         context.fillStyle = 'rgba(0,0,0,0.12)';
-        context.fillRect(x, y + 6, 1, h - 12);
+        context.fillRect(x, y + 8, 1, h - 16);
 
-        const maxWidth = w - 36;
-        const maxHeight = h - 16;
-        const maxFontSize = parseInt(positions[imageRatio].tickerText.font) * elementSettings.ticker.textScale;
-        const fontSize = getOptimalFontSize(text.toUpperCase(), maxWidth, maxHeight, 14, maxFontSize, 'Inter');
+        const padX = 20;
+        const baseFont = parseInt(positions[imageRatio].tickerText.font) * elementSettings.ticker.textScale;
+        const fontSize = Math.min(baseFont, Math.max(13, Math.round(h * 0.38)));
+        const displayText = text.toUpperCase();
+
+        context.save();
+        context.beginPath();
+        context.rect(x, y, w, h);
+        context.clip();
 
         context.font = '600 ' + fontSize + 'px ' + FONT_UI;
         context.fillStyle = elementSettings.ticker.textColor;
-        context.textAlign = 'center';
+        context.textAlign = 'left';
         context.textBaseline = 'middle';
-        context.fillText(text.toUpperCase(), x + (w / 2), y + (h / 2));
+
+        const textWidth = context.measureText(displayText).width;
+        const gap = Math.max(60, w * 0.08);
+        const segmentWidth = textWidth + gap;
+        const offset = scrollOffset % segmentWidth;
+        let drawX = x + padX - offset;
+
+        while (drawX < x + w + segmentWidth) {
+            context.fillText(displayText, drawX, y + (h / 2));
+            drawX += segmentWidth;
+        }
+
+        context.restore();
         context.textAlign = 'left';
         context.textBaseline = 'alphabetic';
     }
 
     function drawChannelLogo(w, h) {
-        if (!logoImg.complete) return;
+        if (!logoImg.complete || !gvtimesLogoImg.complete) {
+            return;
+        }
 
         const logoSize = imageRatio === 'wide' ? 88 : (imageRatio === 'square' ? 100 : 112);
         const pad = 20;
@@ -550,8 +718,31 @@ function canvasApp() {
         context.lineTo(badgeX + badgeW - 10, badgeY + 10);
         context.stroke();
 
+        const innerH = badgeH - 16;
+        const shieldInset = 9;
+        const gvtimesSize = Math.round(innerH * 0.8);
+        const gvrpSize = Math.round(innerH * 0.32);
+
+        const gvtimesX = badgeX + ((badgeW - gvtimesSize) / 2);
+        const gvtimesY = badgeY + ((badgeH - gvtimesSize) / 2);
+        const gvrpX = badgeX + shieldInset;
+        const gvrpY = badgeY + badgeH - gvrpSize - shieldInset;
+
         context.globalAlpha = 0.98;
-        context.drawImage(logoImg, badgeX + 12, badgeY + 8, logoSize, logoSize);
+        context.drawImage(
+            gvtimesLogoImg,
+            gvtimesX,
+            gvtimesY,
+            gvtimesSize,
+            gvtimesSize
+        );
+        context.drawImage(
+            logoImg,
+            gvrpX,
+            gvrpY,
+            gvrpSize,
+            gvrpSize
+        );
         context.globalAlpha = 1;
     }
 
@@ -688,7 +879,14 @@ function canvasApp() {
     // TICKER CONTROLS
     addControl('ticker-visible', 'change', function() {
         elementSettings.ticker.visible = this.checked;
-        drawScreen();
+        if (this.checked) {
+            ensurePreviewAnimation();
+        } else if (!hasDualBackground()) {
+            stopPreviewAnimation();
+            drawScreen();
+        } else {
+            ensurePreviewAnimation();
+        }
     });
     addControl('ticker-scale', 'input', function() {
         elementSettings.ticker.scale = parseFloat(this.value);
@@ -757,6 +955,28 @@ function canvasApp() {
         drawScreen();
     });
 
+    addControl('bg-pan-x', 'input', function() {
+        elementSettings.background.offsetX = parseFloat(this.value) / 100;
+        updateRangeDisplay('bg-pan-x');
+        drawScreen();
+    });
+    addControl('bg-pan-y', 'input', function() {
+        elementSettings.background.offsetY = parseFloat(this.value) / 100;
+        updateRangeDisplay('bg-pan-y');
+        drawScreen();
+    });
+
+    addControl('bg2-pan-x', 'input', function() {
+        elementSettings.background2.offsetX = parseFloat(this.value) / 100;
+        updateRangeDisplay('bg2-pan-x');
+        drawScreen();
+    });
+    addControl('bg2-pan-y', 'input', function() {
+        elementSettings.background2.offsetY = parseFloat(this.value) / 100;
+        updateRangeDisplay('bg2-pan-y');
+        drawScreen();
+    });
+
     const fontsReady = Promise.all([
         document.fonts.load('700 48px Oswald'),
         document.fonts.load('600 24px Inter')
@@ -765,7 +985,62 @@ function canvasApp() {
     function scheduleDraw() {
         fontsReady.then(function () {
             drawScreen();
+            ensurePreviewAnimation();
         });
+    }
+
+    function stopPreviewAnimation() {
+        if (previewAnimId) {
+            cancelAnimationFrame(previewAnimId);
+            previewAnimId = null;
+        }
+        lastPreviewFrame = 0;
+    }
+
+    function shouldRunPreviewAnimation() {
+        return elementSettings.ticker.visible || hasDualBackground();
+    }
+
+    function ensurePreviewAnimation() {
+        if (!shouldRunPreviewAnimation()) {
+            stopPreviewAnimation();
+            bgCrossfade = 0;
+            return;
+        }
+        if (previewAnimId) {
+            return;
+        }
+        if (hasDualBackground()) {
+            bgCycleStart = performance.now();
+        }
+
+        function tick(now) {
+            if (!shouldRunPreviewAnimation()) {
+                stopPreviewAnimation();
+                bgCrossfade = 0;
+                drawScreen();
+                return;
+            }
+            if (!lastPreviewFrame) {
+                lastPreviewFrame = now;
+            }
+            const delta = Math.min((now - lastPreviewFrame) / 1000, 0.05);
+            lastPreviewFrame = now;
+
+            if (elementSettings.ticker.visible) {
+                tickerScrollX += TICKER_CRAWL_SPEED * delta;
+            }
+            if (hasDualBackground()) {
+                bgCrossfade = getBgCrossfade(now);
+            } else {
+                bgCrossfade = 0;
+            }
+
+            drawScreen();
+            previewAnimId = requestAnimationFrame(tick);
+        }
+
+        previewAnimId = requestAnimationFrame(tick);
     }
 
     scheduleDraw();
@@ -787,64 +1062,85 @@ function canvasApp() {
         context.fillRect(0, 0, cw, ch);
 
         // Photo
-        if (img.src) {
-            drawImageProp(context, img, 0, 0, cw, ch);
-        }
+        drawBackgroundPlates(cw, ch);
 
         drawVignette(cw, ch);
         drawTopBar(cw);
 
-        // --- News lower third layout ---
-        let clockBoxW = currentPos.clockBox.w * elementSettings.clock.scale;
-        let clockBoxH = currentPos.clockBox.h * elementSettings.clock.scale;
-        let tickerBoxW = currentPos.tickerBox.w * elementSettings.ticker.scale;
-        let tickerBoxH = currentPos.tickerBox.h * elementSettings.ticker.scale;
-        let headlineBoxHeight = 92 * elementSettings.headline.scale;
-        let breakingBoxH = (currentPos.breakingBox.h + 8) * elementSettings.breaking.scale;
+        // --- News lower third layout (full-width bottom stack) ---
+        let size = NEWS_GROUP_SIZE;
+        let newsGroupWidth = cw;
+        let newsGroupX = 0;
+
+        let clockBoxW = Math.round(currentPos.clockBox.w * elementSettings.clock.scale * size);
+        let clockBoxH = Math.round(currentPos.clockBox.h * elementSettings.clock.scale * size);
+        let tickerBoxH = Math.round(currentPos.tickerBox.h * elementSettings.ticker.scale * size);
+        let headlineBoxHeight = Math.round(96 * elementSettings.headline.scale * size);
+        let breakingBoxH = Math.round(currentPos.breakingBox.h * elementSettings.breaking.scale * size);
 
         let clockWidth = elementSettings.clock.visible ? clockBoxW : 0;
-        let tickerWidth = elementSettings.ticker.visible ? tickerBoxW : 0;
-        let newsGroupWidth = clockWidth + tickerWidth;
-        if (newsGroupWidth === 0) {
-            newsGroupWidth = (currentPos.clockBox.w * elementSettings.clock.scale) +
-                (currentPos.tickerBox.w * elementSettings.ticker.scale);
+        let tickerBoxW = 0;
+        if (elementSettings.ticker.visible) {
+            tickerBoxW = newsGroupWidth - clockWidth;
+        }
+
+        let bottomRowHeight = 0;
+        if (elementSettings.clock.visible || elementSettings.ticker.visible) {
+            bottomRowHeight = Math.max(
+                elementSettings.clock.visible ? clockBoxH : 0,
+                elementSettings.ticker.visible ? tickerBoxH : 0
+            );
+        }
+
+        let stackY = ch + elementSettings.newsGroup.offsetY;
+        let clockTickerY = stackY - bottomRowHeight;
+        stackY = clockTickerY;
+
+        let headlineY = 0;
+        if (elementSettings.headline.visible) {
+            stackY -= LOWER_THIRD_ROW_GAP;
+            headlineY = stackY - headlineBoxHeight;
+            stackY = headlineY;
+        }
+
+        let breakingY = 0;
+        if (elementSettings.breaking.visible) {
+            stackY -= LOWER_THIRD_ROW_GAP;
+            breakingY = stackY - breakingBoxH;
         }
 
         let headlineBoxWidth = newsGroupWidth;
         let breakingBoxW = newsGroupWidth;
 
-        let bottomRowHeight = Math.max(clockBoxH, tickerBoxH);
-        let tickerBottomY = ch - 24 + elementSettings.newsGroup.offsetY;
-        let clockTickerY = tickerBottomY - bottomRowHeight;
-        let headlineY = clockTickerY - headlineBoxHeight;
-        let breakingY = headlineY - breakingBoxH;
-
-        let newsGroupX = 48 + elementSettings.newsGroup.offsetX;
-        drawBottomScrim(cw, ch, breakingY - 80);
+        drawBottomScrim(cw, ch, (breakingY || headlineY || clockTickerY) - 80);
 
         // Layer 1: Clock + Ticker
         if (elementSettings.clock.visible) {
-            today = new Date();
-            var m = today.getMinutes();
-            var h = today.getHours();
-            if (h < 10) h = '0' + h;
-            if (m < 10) m = '0' + m;
-            drawClockBox(newsGroupX, clockTickerY, clockBoxW, clockBoxH, h + ':' + m);
+            var timeText = exportClockTime;
+            if (!timeText) {
+                today = new Date();
+                var m = today.getMinutes();
+                var h = today.getHours();
+                if (h < 10) h = '0' + h;
+                if (m < 10) m = '0' + m;
+                timeText = h + ':' + m;
+            }
+            drawClockBox(newsGroupX + elementSettings.newsGroup.offsetX, clockTickerY, clockBoxW, clockBoxH, timeText);
         }
 
         if (elementSettings.ticker.visible) {
-            let tickerX = newsGroupX + (elementSettings.clock.visible ? clockBoxW : 0);
-            drawTickerBox(tickerX, clockTickerY, tickerBoxW, tickerBoxH, tickermessage);
+            let tickerX = newsGroupX + elementSettings.newsGroup.offsetX + clockWidth;
+            drawTickerBox(tickerX, clockTickerY, tickerBoxW, tickerBoxH, tickermessage, tickerScrollX);
         }
 
         // Layer 2: Headline
         if (elementSettings.headline.visible) {
-            drawHeadlineBar(newsGroupX, headlineY, headlineBoxWidth, headlineBoxHeight, message);
+            drawHeadlineBar(newsGroupX + elementSettings.newsGroup.offsetX, headlineY, headlineBoxWidth, headlineBoxHeight, message);
         }
 
         // Layer 3: Breaking News
         if (elementSettings.breaking.visible) {
-            drawBreakingBanner(newsGroupX, breakingY, breakingBoxW, breakingBoxH);
+            drawBreakingBanner(newsGroupX + elementSettings.newsGroup.offsetX, breakingY, breakingBoxW, breakingBoxH);
         }
 
         // Channel logo
@@ -875,6 +1171,7 @@ function canvasApp() {
     function textBox2Changed(e) {
         var target = e.target;
         tickermessage = target.value;
+        tickerScrollX = 0;
         drawScreen();
     }
 
@@ -892,27 +1189,162 @@ function canvasApp() {
     }
 
     function handleImage(e) {
+        if (!e.target.files || !e.target.files[0]) {
+            return;
+        }
         var reader = new FileReader();
         reader.onload = function (event) {
             img.onload = function () {
+                imgReady = true;
+                resetBackgroundPanControls('bg', elementSettings.background);
+                var bgControls = document.getElementById('bg-position-controls');
+                if (bgControls) {
+                    bgControls.hidden = false;
+                }
+                if (hasDualBackground()) {
+                    bgCycleStart = performance.now();
+                }
                 drawScreen();
-            }
+                ensurePreviewAnimation();
+            };
             img.src = event.target.result;
-        }
+        };
         reader.readAsDataURL(e.target.files[0]);
+    }
 
+    function handleImage2(e) {
+        if (!e.target.files || !e.target.files[0]) {
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function (event) {
+            img2.onload = function () {
+                img2Ready = true;
+                resetBackgroundPanControls('bg2', elementSettings.background2);
+                var bgControls = document.getElementById('bg2-position-controls');
+                if (bgControls) {
+                    bgControls.hidden = false;
+                }
+                if (hasDualBackground()) {
+                    bgCycleStart = performance.now();
+                    bgCrossfade = 0;
+                }
+                drawScreen();
+                ensurePreviewAnimation();
+            };
+            img2.src = event.target.result;
+        };
+        reader.readAsDataURL(e.target.files[0]);
+    }
 
+    function clearBackground2() {
+        img2Ready = false;
+        img2.src = '';
+        bgCrossfade = 0;
+        resetBackgroundPanControls('bg2', elementSettings.background2);
+
+        var hint = document.getElementById('file-name-hint-2');
+        if (hint) {
+            hint.textContent = 'Optional · crossfades with plate 1';
+        }
+        var bgControls = document.getElementById('bg2-position-controls');
+        if (bgControls) {
+            bgControls.hidden = true;
+        }
+        if (imageLoader2) {
+            imageLoader2.value = '';
+        }
+
+        drawScreen();
+        ensurePreviewAnimation();
     }
 
 
     var button = document.getElementById('btn-download');
 
-    $('#btn-download').click(function () {
+    function exportGif() {
+        if (isExportingGif) {
+            return;
+        }
+        if (typeof GIF === 'undefined') {
+            window.alert('GIF export could not start. Please refresh and try again.');
+            return;
+        }
+
+        isExportingGif = true;
+        var originalHtml = button.innerHTML;
+        button.classList.add('button--busy');
+        button.innerHTML = 'Exporting GIF...';
+        stopPreviewAnimation();
+
+        var currentPos = positions[imageRatio];
+        var cw = currentPos.canvasWidth;
+        var ch = currentPos.canvasHeight;
+        var fps = 10;
+        var frameDelay = 100;
+        var durationMs = isAnimatedExport() ? 4000 : frameDelay;
+        var totalFrames = isAnimatedExport() ? Math.round(durationMs / frameDelay) : 1;
+        exportClockTime = getExportClockTime();
+
+        var gif = new GIF({
+            workers: 2,
+            quality: 10,
+            width: cw,
+            height: ch,
+            workerScript: 'js/gif.worker.js',
+            repeat: 0
+        });
+
+        function finishExport() {
+            exportClockTime = null;
+            isExportingGif = false;
+            button.classList.remove('button--busy');
+            button.innerHTML = originalHtml;
+            ensurePreviewAnimation();
+        }
+
+        function captureFrame(frameIndex) {
+            if (frameIndex >= totalFrames) {
+                gif.on('finished', function (blob) {
+                    var link = document.createElement('a');
+                    link.href = URL.createObjectURL(blob);
+                    link.download = 'breaking-news.gif';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    setTimeout(function () {
+                        URL.revokeObjectURL(link.href);
+                    }, 1000);
+                    finishExport();
+                });
+                gif.on('abort', function () {
+                    finishExport();
+                    window.alert('GIF export failed. Please try again.');
+                });
+                gif.render();
+                return;
+            }
+
+            applyExportAnimationState(frameIndex * frameDelay);
+            drawScreen();
+            gif.addFrame(context, { copy: true, delay: frameDelay });
+
+            setTimeout(function () {
+                captureFrame(frameIndex + 1);
+            }, 0);
+        }
+
+        captureFrame(0);
+    }
+
+    $('#btn-download').click(function (e) {
+        e.preventDefault();
 
         if (typeof ga !== 'undefined') {
             ga('send', 'event', 'Break Your Own News', 'Download');
         }
-        button.href = theCanvas.toDataURL('image/jpeg', 0.9);
+
+        exportGif();
     });
 
     function pad2(n) {
@@ -938,7 +1370,12 @@ function canvasApp() {
     }
 
     updateStudioClocks();
-    setInterval(updateStudioClocks, 1000);
+    setInterval(function () {
+        updateStudioClocks();
+        if (!previewAnimId) {
+            drawScreen();
+        }
+    }, 1000);
 
 
     $('#btn-imgur').click(function () {
