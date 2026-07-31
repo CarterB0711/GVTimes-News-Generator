@@ -374,6 +374,11 @@ function canvasApp() {
     const TICKER_CRAWL_SPEED = 55;
     const BG_HOLD_MS = 4500;
     const BG_FADE_MS = 2500;
+    const GIF_EXPORT_SCALE = 0.5;
+    const GIF_EXPORT_FPS = 8;
+    const GIF_EXPORT_QUALITY = 24;
+    const EXPORT_BG_HOLD_MS = 600;
+    const EXPORT_BG_FADE_MS = 1200;
 
     function isBackgroundLoaded(image, readyFlag) {
         return readyFlag && image.src && image.complete && image.naturalWidth > 0;
@@ -420,12 +425,30 @@ function canvasApp() {
         return getBgCrossfadeAt(now - bgCycleStart);
     }
 
+    function getExportBgCrossfadeAt(elapsed) {
+        const hold = EXPORT_BG_HOLD_MS;
+        const fade = EXPORT_BG_FADE_MS;
+        const cycle = (hold * 2) + (fade * 2);
+        const t = elapsed % cycle;
+
+        if (t < hold) {
+            return 0;
+        }
+        if (t < hold + fade) {
+            return (t - hold) / fade;
+        }
+        if (t < hold + fade + hold) {
+            return 1;
+        }
+        return 1 - ((t - hold - fade - hold) / fade);
+    }
+
     function applyExportAnimationState(elapsedMs) {
         if (elementSettings.ticker.visible) {
             tickerScrollX = (TICKER_CRAWL_SPEED * elapsedMs) / 1000;
         }
         if (hasDualBackground()) {
-            bgCrossfade = getBgCrossfadeAt(elapsedMs);
+            bgCrossfade = getExportBgCrossfadeAt(elapsedMs);
         } else {
             bgCrossfade = 0;
         }
@@ -433,6 +456,16 @@ function canvasApp() {
 
     function isAnimatedExport() {
         return elementSettings.ticker.visible || hasDualBackground();
+    }
+
+    function getExportDurationMs() {
+        if (hasDualBackground()) {
+            return (EXPORT_BG_HOLD_MS * 2) + (EXPORT_BG_FADE_MS * 2);
+        }
+        if (elementSettings.ticker.visible) {
+            return 3500;
+        }
+        return 100;
     }
 
     function getExportClockTime() {
@@ -1280,17 +1313,23 @@ function canvasApp() {
         var currentPos = positions[imageRatio];
         var cw = currentPos.canvasWidth;
         var ch = currentPos.canvasHeight;
-        var fps = 10;
-        var frameDelay = 100;
-        var durationMs = isAnimatedExport() ? 4000 : frameDelay;
-        var totalFrames = isAnimatedExport() ? Math.round(durationMs / frameDelay) : 1;
+        var exportW = Math.round(cw * GIF_EXPORT_SCALE);
+        var exportH = Math.round(ch * GIF_EXPORT_SCALE);
+        var frameDelay = Math.round(1000 / GIF_EXPORT_FPS);
+        var durationMs = getExportDurationMs();
+        var totalFrames = Math.max(1, Math.round(durationMs / frameDelay));
         exportClockTime = getExportClockTime();
+
+        var exportCanvas = document.createElement('canvas');
+        exportCanvas.width = exportW;
+        exportCanvas.height = exportH;
+        var exportCtx = exportCanvas.getContext('2d');
 
         var gif = new GIF({
             workers: 2,
-            quality: 10,
-            width: cw,
-            height: ch,
+            quality: GIF_EXPORT_QUALITY,
+            width: exportW,
+            height: exportH,
             workerScript: 'js/gif.worker.js',
             repeat: 0
         });
@@ -1327,7 +1366,8 @@ function canvasApp() {
 
             applyExportAnimationState(frameIndex * frameDelay);
             drawScreen();
-            gif.addFrame(context, { copy: true, delay: frameDelay });
+            exportCtx.drawImage(theCanvas, 0, 0, exportW, exportH);
+            gif.addFrame(exportCtx, { copy: true, delay: frameDelay });
 
             setTimeout(function () {
                 captureFrame(frameIndex + 1);
